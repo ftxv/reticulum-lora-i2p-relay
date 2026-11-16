@@ -48,7 +48,7 @@ The only process allowed out to the internet is **i2pd**, which is itself sandbo
 ### Host hardening
 
 - **Firewall** (`nftables`): inbound default-drop. Only SSH from the home LAN is allowed, plus established flows, ICMP and DHCP.
-- **SSH:** public-key only (`PasswordAuthentication no`), `PermitRootLogin no`, `AllowUsers pi`.
+- **SSH:** public-key only (`PasswordAuthentication no`), `PermitRootLogin no`, `AllowUsers` limited to the admin account. The installer applies this only if that account already has an authorized key.
 - **Fresh identity:** the preloaded SD card image shipped with the vendor's SSH host keys and machine-id, so every card made from that image shared them. Both were regenerated.
 - **Reduced attack surface:** Bluetooth disabled (`dtoverlay=disable-bt`), no desktop session, i2pd's HTTP/SOCKS proxies, BOB, I2CP, I2PControl and UPnP disabled. The i2pd web console listens on `127.0.0.1` only.
 

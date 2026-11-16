@@ -27,11 +27,11 @@ def local_time(ts):
 
 def fmt(ev):
     radio = ev.get("iface", "").lower().find("lora") >= 0 or "rssi" in ev
-    where = c("36", f"{ev.get('iface','?'):<14.14}") if radio else c("35", f"{ev.get('iface','?'):<14.14}")
+    where = c("36", f"{ev.get('iface','?'):<10.10}") if radio else c("35", f"{ev.get('iface','?'):<10.10}")
     kind = ev.get("type", "?")
     if ev.get("aspect"):
         kind += f" {ev['aspect']}"
-    if kind.startswith("DATA") and ev.get("context") not in (None, "NONE"):
+    if kind in ("DATA", "PROOF") and ev.get("context") not in (None, "NONE"):
         kind += f" [{ev['context']}]"
     dest = ev.get("dest") or "-"
     if ev.get("watch"):
@@ -42,10 +42,10 @@ def fmt(ev):
     if "via" in ev:
         extra.append(f"via={ev['via']}")
     if ev.get("rssi") is not None:
-        extra.append(f"rssi={ev['rssi']}dBm snr={ev['snr']}dB")
-    line = (f"{local_time(ev['ts'])}  {ARROW.get(ev.get('dir'), ev.get('dir'))}  {where} "
-            f"{kind:<34.34} {dest:<22} hops={ev.get('hops','?'):<2} {ev.get('bytes','?'):>4}B  "
-            + "  ".join(extra))
+        extra.append(f"rssi={ev['rssi']} snr={ev['snr']}")
+    line = (f"{local_time(ev['ts'])} {ARROW.get(ev.get('dir'), ev.get('dir'))} {where} "
+            f"{kind:<26.26} {dest:<14} hops={ev.get('hops','?'):<2}{ev.get('bytes','?'):>4}B "
+            + " ".join(extra))
     return line
 
 

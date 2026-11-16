@@ -85,6 +85,35 @@ install -m 644 /tmp/nftables.relay /etc/nftables.conf
 systemctl enable -q nftables
 nft -f /etc/nftables.conf
 
+step "Bluetooth off (not needed by the relay)"
+BOOTCFG=/boot/firmware/config.txt
+if [ -f "$BOOTCFG" ] && ! grep -q '^dtoverlay=disable-bt' "$BOOTCFG"; then
+  backup "$BOOTCFG"
+  printf '\n[all]\n# reticulum relay\ndtoverlay=disable-bt\n' >> "$BOOTCFG"
+  echo "    takes effect after reboot"
+fi
+systemctl disable -q --now hciuart.service bluetooth.service 2>/dev/null || true
+
+step "SSH: key-only login"
+ADMIN_HOME=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+if [ -z "${SUDO_USER:-}" ] || [ "${SUDO_USER}" = "root" ]; then
+  echo "    SKIPPED: run via sudo from your admin account (not a root shell) to harden SSH safely."
+elif [ -s "$ADMIN_HOME/.ssh/authorized_keys" ]; then
+  DROPIN=/etc/ssh/sshd_config.d/10-relay-hardening.conf
+  printf '%s\n' "PasswordAuthentication no" "KbdInteractiveAuthentication no" "PermitRootLogin no" \
+    "X11Forwarding no" "MaxAuthTries 3" "AllowUsers ${SUDO_USER}" > "$DROPIN"
+  if sshd -t; then
+    systemctl reload ssh
+    echo "    password logins disabled; SSH limited to ${SUDO_USER}"
+  else
+    rm -f "$DROPIN"
+    echo "    sshd config check failed; hardening not applied"
+  fi
+else
+  echo "    SKIPPED: $ADMIN_HOME/.ssh/authorized_keys is empty. Add your public key, then re-run,"
+  echo "    otherwise disabling passwords would lock you out."
+fi
+
 step "Verify kernel enforces the relay's loopback-only network sandbox"
 out=$(systemd-run -q --wait --pipe -p IPAddressDeny=any -p IPAddressAllow=localhost \
       bash -c 'timeout 5 bash -c "echo > /dev/tcp/1.1.1.1/443" 2>/dev/null && echo LEAK || echo blocked')

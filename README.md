@@ -1,102 +1,120 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="56" height="56" alt="">
 
 # Reticulum LoRa Relay with a Private I2P Uplink
 
-A three-node [Reticulum](https://reticulum.network) network built from $18 LoRa boards. An iPhone and a laptop, each with **no internet connection**, send end-to-end encrypted messages through a Raspberry Pi relay over 915 MHz radio. The relay also bridges them to the **worldwide public Reticulum backbone** through an outbound-only **I2P** tunnel, so the relay never exposes its home IP address.
+*Capstone project, 2026*
 
-![Network pipeline](assets/network-pipeline.png)
+[Reticulum](https://reticulum.network) is an encrypted networking stack that runs over almost any link, from LoRa radio to the internet. This project builds a three-node Reticulum network: an iPhone and a laptop with **no internet connection** talk over 915 MHz LoRa to a Raspberry Pi relay, and the relay bridges them to the **worldwide public Reticulum backbone**. The relay reaches the backbone only through an outbound I2P tunnel, so its IP address is never revealed to the Reticulum network.
 
-## What it shows
-
-- **Radio mesh without infrastructure:** two clients that can't hear each other directly still talk through a relay over LoRa.
-- **What Reticulum adds over LoRa-only meshes:** one network spanning very different links (LoRa ↔ I2P ↔ TCP backbone). A radio-only phone can message someone on the other side of the planet, and nothing in between can read it.
-- **Running a public node privately:** anyone in range may use the relay. The relay operator stays anonymous to the backbone, and the relay process is sandboxed by the kernel so it can only reach its local I2P router.
-- **Observability:** a custom packet tracer logs every packet on the air (type, hops, RSSI/SNR, app type, path requests, links) and follows your own messages into the backbone. It never logs contents, and it pseudonymises other people's traffic.
-
-## Architecture
+Hardware: three $18 Heltec V3 boards and a $25 Raspberry Pi.
 
 ```mermaid
 flowchart LR
-  subgraph Clients["Clients (no internet)"]
-    P["📱 iPhone<br/>Ratspeak"] -- BLE --> V1["V3 RNode"]
-    L["💻 Laptop<br/>Sideband"] -- USB --> V3["V3 RNode"]
+  subgraph clients["Clients · no internet"]
+    direction TB
+    phone["iPhone<br/>Ratspeak"] <-->|BLE| r1(["RNode"])
+    laptop["Laptop<br/>Sideband"] <-->|USB| r3(["RNode"])
   end
-  V1 -. "LoRa 915 MHz<br/>250 kHz · SF9" .-> V2
-  V3 -. "LoRa" .-> V2
-  subgraph Relay["Raspberry Pi 3 A+ relay"]
-    V2["V3 RNode"] -- USB --> R["reticulum-relay<br/>(transport, gateway mode)<br/>+ packet tracer"]
-    R -- "127.0.0.1:7656 SAM" --> I["i2pd"]
+
+  subgraph pi["Raspberry Pi relay"]
+    direction TB
+    r2(["RNode"]) <-->|USB| relay["Reticulum transport<br/>+ packet tracer"]
+    relay <-->|"loopback only"| i2pd["i2pd"]
   end
-  I == "outbound I2P tunnels" ==> B["Public I2P backbone<br/>transports"]
-  B ==> W["🌍 Reticulum backbone<br/>(anyone, anywhere)"]
+
+  r1 <-. "LoRa 915 MHz" .-> r2
+  r3 <-. "LoRa 915 MHz" .-> r2
+  i2pd ==>|"I2P · outbound connection"| net(("Public<br/>Reticulum<br/>backbone"))
 ```
 
-| Layer | What runs there |
-|---|---|
-| Clients | [Ratspeak](https://ratspeak.org) on iOS (BLE to RNode) · [Sideband](https://github.com/markqvist/Sideband) on Ubuntu (USB to RNode) |
-| Radio | 3× Heltec WiFi LoRa 32 V3 with [RNode firmware](https://unsigned.io/rnode/) 1.86 · 915 MHz · 250 kHz · SF9 · CR 4/5 · 21 dBm (~125 mW) |
-| Relay | Raspberry Pi 3 A+ · Raspberry Pi OS 13 · Reticulum 1.6.0 transport instance (`mode = gateway`) |
-| Uplink | i2pd 2.56 · Reticulum `I2PInterface`, `connectable = no`, `mode = boundary` · two public I2P backbone transports for redundancy |
+## How it works
 
-More detail: [docs/architecture.md](docs/architecture.md)
-
-## Security and privacy model
-
-| Control | How it's done | Verified |
+| Layer | Component | Configuration |
 |---|---|---|
-| Relay process can't reach the internet | systemd `IPAddressDeny=any` + `IPAddressAllow=localhost` (eBPF, kernel-enforced) | A sandboxed process reaches `127.0.0.1:7656` but not `1.1.1.1:443` |
-| Home IP hidden from the Reticulum network | Only path out is I2P; no listener (`connectable = no`), UPnP off | Backbone peers see only an I2P destination |
-| No inbound exposure | nftables default-drop; SSH from the LAN only; key-only SSH | Password login refused |
-| Least privilege | Dedicated `rns` system user, no shell, only `dialout`; `ProtectSystem=strict`, empty capability set, device allow-list | `systemd-analyze security` |
-| No personal keys on the relay | Messaging identities live only on the phone and laptop | The relay holds just a transport identity |
-| Logs can't betray other users | The tracer never reads payloads; unknown destinations are HMAC-pseudonymised with a key kept in memory and rotated daily | See [docs/logging.md](docs/logging.md) |
+| Clients | [Ratspeak](https://ratspeak.org) (iOS) · [Sideband](https://github.com/markqvist/Sideband) (Ubuntu) | Radio is the only interface; each device keeps its own identity and keys |
+| Radio | 3 × Heltec WiFi LoRa 32 V3, [RNode firmware](https://unsigned.io/rnode/) 1.86 | 915 MHz · 250 kHz · SF9 · CR 4/5 · 21 dBm (≈ 3.5 kbps) |
+| Relay | Raspberry Pi 3 A+, Reticulum 1.6.0 | Transport node; LoRa interface in `gateway` mode |
+| Uplink | i2pd 2.56, Reticulum `I2PInterface` | `connectable = no`, `mode = boundary`, two backbone peers |
 
-Threat model and limits (what radio, ISP and I2P observers can still see): [docs/security.md](docs/security.md)
+Clients announce their addresses over LoRa. The relay passes the announces on, locally and to the backbone, and answers clients' path requests, asking the backbone when it doesn't know a route itself. Messages are encrypted on the sending device for the recipient, so the relay, I2P and the backbone only ever carry ciphertext. → [Architecture](docs/architecture.md)
 
-## Repository layout
+## Security
 
-```
-pi/                      everything that runs on the relay
-  install.sh             one-shot installer for a fresh Raspberry Pi OS
-  reticulum/config       Reticulum config (LoRa + I2P interfaces)
-  i2pd/i2pd.conf         I2P router: SAM on loopback only, proxies & UPnP off
-  systemd/               sandboxed service unit
-  relay/relayd.py        transport daemon + packet tracer
-  relay/relay-trace      live log viewer
-  nftables.conf          firewall
-clients/
-  laptop/                Ubuntu setup script + radio-only Reticulum config
-  iphone.md              Ratspeak radio settings
-docs/                    architecture, security, logging, hardware, testing, build log
-```
+| Measure | How it's enforced |
+|---|---|
+| Reticulum can't reach the internet | systemd `IPAddressDeny=any`, `IPAddressAllow=localhost` (kernel eBPF). Tested on the Pi: loopback reachable, `1.1.1.1:443` blocked |
+| Relay's IP hidden from the network | I2P is Reticulum's only route out; no listening Reticulum endpoint, no UPnP, no port forwarding |
+| Nothing exposed to the internet | nftables drops all inbound traffic except SSH from the LAN; SSH is key-only |
+| Least privilege | Dedicated no-login user, empty capability sets. `systemd-analyze security` exposure (0–10, lower is better): relay **3.1**, i2pd **1.3**, versus 9.2 for Debian's default i2pd unit |
+| No personal keys on the relay | Messaging identities exist only on the phone and laptop |
 
-## Build it
+Radio transmitters can still be located, and the ISP can see that an I2P router is running. The [threat model](docs/security.md) lists what each observer can learn.
 
-1. **Hardware** (~$110): see [docs/hardware.md](docs/hardware.md).
-2. **Flash the radios** with `rnodeconf --autoinstall` (Heltec LoRa32 v3, 915 MHz).
-3. **Relay:** on Raspberry Pi OS, `git clone` this repo, plug in a V3, then run `sudo pi/install.sh --lan <your LAN CIDR>`.
-4. **Laptop:** `bash clients/laptop/setup-laptop.sh`.
-5. **iPhone:** follow [clients/iphone.md](clients/iphone.md).
+## Watching the relay
 
-## Watching traffic
+A custom tracer logs every packet the relay's radio sends or decodes, with its type, hop count and signal quality. It never reads payloads, and it replaces strangers' addresses with pseudonyms that rotate daily. Your own devices appear by name. → [Logging](docs/logging.md)
 
-Illustrative output. Real captures from the test runs are in [docs/testing.md](docs/testing.md).
+Real `relay-trace` capture, unedited. A nearby device opens a link through the relay to a destination three hops beyond it, across the I2P uplink, then makes a request and closes the link. The 10:38:47 line is unrelated: a backbone announce being rebroadcast over LoRa.
 
-```
-$ relay-trace -f -w
-10:41:07.412  ⇦ RX  LoRa Relay     ANNOUNCE lxmf.delivery    phone            hops=0  254B  rssi=-61dBm snr=9.5dB
-10:41:22.903  ⇦ RX  LoRa Relay     PATH_REQUEST              laptop           hops=0   83B  rssi=-61dBm snr=9.25dB
-10:41:23.118  ⇨ TX  LoRa Relay     ANNOUNCE lxmf.delivery    laptop           hops=1  254B  via=relay
+```text
+10:38:42.403 ⇦ RX LoRa Relay LINKREQUEST                anon-74fb6669  hops=0  102B link=anon-551031df via=relay rssi=-59 snr=10.5
+10:38:43.453 ⇨ TX LoRa Relay PROOF [LRPROOF]            anon-74fb6669  hops=3  118B link=anon-551031df
+10:38:47.265 ⇨ TX LoRa Relay ANNOUNCE lxmf.delivery     anon-6ad1d0e9  hops=3  253B via=relay
+10:38:48.367 ⇦ RX LoRa Relay DATA [LRRTT]               anon-74fb6669  hops=0   83B link=anon-551031df rssi=-63 snr=10.0
+10:38:49.281 ⇦ RX LoRa Relay DATA [LINKIDENTIFY]        anon-74fb6669  hops=0  211B link=anon-551031df rssi=-62 snr=10.75
+10:38:49.695 ⇦ RX LoRa Relay DATA [REQUEST]             anon-74fb6669  hops=0   99B link=anon-551031df rssi=-59 snr=11.0
+10:38:50.780 ⇨ TX LoRa Relay DATA [RESPONSE]            anon-74fb6669  hops=3   99B link=anon-551031df
+10:38:52.447 ⇦ RX LoRa Relay DATA [LINKCLOSE]           anon-74fb6669  hops=0   99B link=anon-551031df rssi=-64 snr=10.5
 ```
 
-## Test results
+`relay-trace -f` follows live; `-w` shows only your own devices.
 
-See [docs/testing.md](docs/testing.md): radio path, phone ↔ laptop through the relay, radio-only to the backbone, uplink outage and recovery, reboot persistence.
+## Status
 
-## Build log
+As of 2026-11-16. Commands and captured output for each test are in [docs/testing.md](docs/testing.md).
 
-The real story, including the dead ends: a reboot loop caused by a thin USB cable, radios that shipped half-provisioned, and why the radio link has no IFAC password. See [docs/build-log.md](docs/build-log.md).
+| Test | Result |
+|---|---|
+| Sandbox blocks the internet but allows i2pd's SAM bridge | ✅ |
+| I2P uplink up; over 1,000 backbone routes learned | ✅ |
+| Radio-only client gets a backbone route from the relay over LoRa | ✅ |
+| Phone heard by the relay over LoRa | ✅ |
+| Phone ↔ laptop message through the relay | ⏳ in progress |
+| Radio-only device ↔ internet contact | ⏳ not started |
+| Uplink outage and recovery | ⏳ not started |
+| Relay survives reboot | ⏳ not started |
+
+## Build your own
+
+About $110 in parts ([hardware list](docs/hardware.md)).
+
+1. Flash each V3: `pipx install rns` (`sudo apt install pipx` if needed), then `rnodeconf --autoinstall` (Heltec LoRa32 v3, 915 MHz).
+2. On the Pi (Raspberry Pi OS 13), plug in a V3 and run:
+   ```bash
+   git clone https://github.com/ftxv/reticulum-lora-i2p-relay && cd reticulum-lora-i2p-relay
+   sudo pi/install.sh --lan <your LAN, e.g. 192.168.1.0/24>
+   ```
+   The installer sets up Reticulum, i2pd, both sandboxes, the firewall and key-only SSH (only if you already have an authorized key).
+3. Laptop: `bash clients/laptop/setup-laptop.sh`. iPhone: [Ratspeak settings](clients/iphone.md).
+4. Optional, to have the tracer label your devices: once they've announced, find their 32-character LXMF addresses: match the address each app shows against the `lxmf.delivery` announces in `relay-trace`, or the LoRa entries in the relay's path table (`sudo -u rns /opt/reticulum/bin/rnpath --config /var/lib/reticulum -t`). Add them to `/etc/reticulum-relay/watch.json` with `sudo` ([example](pi/relay/watch.example.json)), then run `sudo systemctl restart reticulum-relay`.
+
+## Documentation
+
+| Page | Covers |
+|---|---|
+| [Architecture](docs/architecture.md) | Nodes, message flow, interface modes, why I2P, why the radio link is open |
+| [Security](docs/security.md) | Controls, verification, and what observers can still see |
+| [Logging](docs/logging.md) | Tracer design, record format, pseudonymisation |
+| [Hardware](docs/hardware.md) | Parts, costs, power and firmware lessons |
+| [Testing](docs/testing.md) | Acceptance tests and captured results |
+| [Build log](docs/build-log.md) | The full story, including a reboot loop traced to a USB cable |
+
+```text
+pi/        installer, Reticulum + i2pd configs, systemd units, firewall, tracer
+clients/   laptop setup script, iPhone settings
+docs/      the pages above
+```
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
