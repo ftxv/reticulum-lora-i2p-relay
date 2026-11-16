@@ -1,0 +1,5 @@
+{
+  "_comment": "Your own devices' LXMF delivery addresses (32 hex chars). Packets to/from these are labelled and highlighted in relay-trace. Everything else is pseudonymised. Copy to /etc/reticulum-relay/watch.json.",
+  "0123456789abcdef0123456789abcdef": "phone",
+  "fedcba9876543210fedcba9876543210": "laptop"
+}

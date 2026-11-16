@@ -1,0 +1,27 @@
+# Laptop client: radio-only Reticulum through the relay.
+# Installed to ~/.reticulum/config by setup-laptop.sh
+
+[reticulum]
+  # Clients don't forward traffic; the Pi is the transport node.
+  enable_transport = No
+  share_instance = Yes
+
+[logging]
+  loglevel = 4
+
+[interfaces]
+  # No LAN / Wi-Fi Reticulum: all traffic goes over LoRa to the relay.
+  [[Default Interface]]
+    type = AutoInterface
+    enabled = no
+
+  [[LoRa]]
+    type = RNodeInterface
+    enabled = yes
+    port = /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
+    # Must match the relay and the phone exactly.
+    frequency = 915000000
+    bandwidth = 250000
+    spreadingfactor = 9
+    codingrate = 5
+    txpower = 21

@@ -1,0 +1,53 @@
+[Unit]
+Description=Reticulum relay (transport instance + packet tracer)
+Documentation=https://reticulum.network/manual/
+After=network-online.target i2pd.service
+Wants=network-online.target i2pd.service
+Conflicts=rnsd.service
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+User=rns
+Group=rns
+SupplementaryGroups=dialout
+ExecStart=/opt/reticulum/bin/python /opt/reticulum-relay/relayd.py --config /var/lib/reticulum --logdir /var/log/reticulum-relay --watch /etc/reticulum-relay/watch.json
+Restart=always
+RestartSec=10
+UMask=0027
+LogsDirectory=reticulum-relay
+LogsDirectoryMode=0750
+
+# --- Network: loopback only (i2pd's SAM bridge). i2pd itself has internet access.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# --- Filesystem
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/reticulum
+PrivateTmp=yes
+
+# --- Devices: only USB serial adapters (the RNode)
+DevicePolicy=closed
+DeviceAllow=char-ttyUSB rw
+
+# --- Privileges
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Pretty-print the relay's packet trace.
+
+  relay-trace              last 50 radio packets
+  relay-trace -f           follow live
+  relay-trace -w           only packets involving watched destinations (your devices)
+  relay-trace -n 200 -w    last 200 watched packets
+  relay-trace --stats      latest per-minute interface stats
+"""
+import argparse, json, os, sys, time, datetime
+
+LOGDIR = "/var/log/reticulum-relay"
+ARROW = {"rx": "⇦ RX", "tx": "⇨ TX"}
+USE_COLOR = sys.stdout.isatty()
+
+
+def c(code, s):
+    return f"\033[{code}m{s}\033[0m" if USE_COLOR else s
+
+
+def local_time(ts):
+    try:
+        return datetime.datetime.fromisoformat(ts).astimezone().strftime("%H:%M:%S.%f")[:-3]
+    except Exception:
+        return ts
+
+
+def fmt(ev):
+    radio = ev.get("iface", "").lower().find("lora") >= 0 or "rssi" in ev
+    where = c("36", f"{ev.get('iface','?'):<14.14}") if radio else c("35", f"{ev.get('iface','?'):<14.14}")
+    kind = ev.get("type", "?")
+    if ev.get("aspect"):
+        kind += f" {ev['aspect']}"
+    if kind.startswith("DATA") and ev.get("context") not in (None, "NONE"):
+        kind += f" [{ev['context']}]"
+    dest = ev.get("dest") or "-"
+    if ev.get("watch"):
+        dest = c("1;33", dest)
+    extra = []
+    if "link" in ev and ev.get("type") != "PATH_REQUEST":
+        extra.append(f"link={ev['link']}")
+    if "via" in ev:
+        extra.append(f"via={ev['via']}")
+    if ev.get("rssi") is not None:
+        extra.append(f"rssi={ev['rssi']}dBm snr={ev['snr']}dB")
+    line = (f"{local_time(ev['ts'])}  {ARROW.get(ev.get('dir'), ev.get('dir'))}  {where} "
+            f"{kind:<34.34} {dest:<22} hops={ev.get('hops','?'):<2} {ev.get('bytes','?'):>4}B  "
+            + "  ".join(extra))
+    return line
+
+
+def read_lines(path):
+    try:
+        with open(path) as fh:
+            return fh.readlines()
+    except FileNotFoundError:
+        sys.exit(f"no trace yet at {path}")
+    except PermissionError:
+        sys.exit(f"permission denied reading {path} (are you in the 'rns' group? try sudo)")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-f", "--follow", action="store_true")
+    ap.add_argument("-w", "--watched", action="store_true", help="only your watched devices")
+    ap.add_argument("-n", type=int, default=50)
+    ap.add_argument("--stats", action="store_true")
+    ap.add_argument("--logdir", default=LOGDIR)
+    a = ap.parse_args()
+
+    if a.stats:
+        lines = read_lines(os.path.join(a.logdir, "stats.jsonl"))
+        if not lines:
+            sys.exit("no stats yet")
+        s = json.loads(lines[-1])
+        print(f"{local_time(s['ts'])}  paths={s['paths']}  links={s['links']}  trace_dropped={s['trace_dropped']}")
+        for i in s["interfaces"]:
+            extra = "  ".join(f"{k}={i[k]}" for k in ("airtime_short", "channel_load_short", "noise_floor") if k in i)
+            print(f"  {'UP ' if i['up'] else 'DOWN'} {i['iface']:<70.70} rx+{i['rx_delta']}B tx+{i['tx_delta']}B  {extra}")
+        return
+
+    path = os.path.join(a.logdir, "radio.jsonl")
+    keep = lambda ev: (not a.watched) or ev.get("watch")
+    events = [json.loads(l) for l in read_lines(path) if l.strip()]
+    for ev in [e for e in events if keep(e)][-a.n:]:
+        print(fmt(ev))
+    if a.follow:
+        with open(path) as fh:
+            fh.seek(0, 2)
+            while True:
+                l = fh.readline()
+                if not l:
+                    time.sleep(0.5)
+                    if os.path.getsize(path) < fh.tell():  # rotated/truncated
+                        fh.seek(0)
+                    continue
+                ev = json.loads(l)
+                if keep(ev):
+                    print(fmt(ev), flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

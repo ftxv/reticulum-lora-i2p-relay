@@ -1,0 +1,57 @@
+# Reticulum relay: LoRa access for nearby clients, outbound-only I2P uplink.
+# Deployed to /var/lib/reticulum/config (owner rns, mode 600)
+
+[reticulum]
+  # Forward traffic for other nodes: this is what makes the Pi a relay.
+  enable_transport = Yes
+
+  # Local tools (rnstatus, rnpath, relay-observer) attach to this instance.
+  share_instance = Yes
+  instance_name = relay
+
+  panic_on_interface_error = No
+  respond_to_probes = No
+
+[logging]
+  # 0 critical .. 4 info, 5 verbose, 6 debug, 7 extreme.
+  # Verbose goes to the journal; per-packet detail comes from relay-observer.
+  loglevel = 5
+
+[interfaces]
+
+  # No LAN or Wi-Fi Reticulum traffic. The relay only talks LoRa and I2P.
+  [[Default Interface]]
+    type = AutoInterface
+    enabled = no
+
+  [[LoRa Relay]]
+    type = RNodeInterface
+    enabled = yes
+    port = /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
+
+    # Shared radio profile: every radio on this network must match.
+    frequency = 915000000
+    bandwidth = 250000
+    spreadingfactor = 9
+    codingrate = 5
+    txpower = 21
+
+    # gateway: when a radio client asks for a path we don't know,
+    # go look for it upstream (over I2P) on the client's behalf.
+    mode = gateway
+
+    # Cap announce airtime so backbone announces can't swamp the channel.
+    # Local (1-hop) announces are prioritised over distant ones.
+    announce_cap = 2
+
+    # Open link: Ratspeak cannot do IFAC on radio interfaces (v1.1.0).
+    # Message contents stay end-to-end encrypted regardless.
+
+  [[I2P Uplink]]
+    type = I2PInterface
+    enabled = yes
+    # Outbound only: we never publish a reachable I2P destination.
+    connectable = no
+    mode = boundary
+    # Public I2P backbone transports listed on rmap.world (seen 2026-11-16).
+    peers = fc22dfljkpt2beq3itqjkz2k7oizuythif7aa3m73okq7mqrg66q.b32.i2p, emrpfen2gl6us7fl5mwuyskxnl5zjguodmyra5z7j3p747wjucpq.b32.i2p
