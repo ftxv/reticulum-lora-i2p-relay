@@ -1,5 +1,3 @@
-<img src="assets/icon.svg" width="56" height="56" alt="">
-
 # Reticulum LoRa Relay with a Private I2P Uplink
 
 *Capstone project, 2026*
@@ -8,24 +6,12 @@
 
 Hardware: three $18 Heltec V3 boards and a $25 Raspberry Pi.
 
-```mermaid
-flowchart LR
-  subgraph clients["Clients · no internet"]
-    direction TB
-    phone["iPhone<br/>Ratspeak"] <-->|BLE| r1(["RNode"])
-    laptop["Laptop<br/>Sideband"] <-->|USB| r3(["RNode"])
-  end
-
-  subgraph pi["Raspberry Pi relay"]
-    direction TB
-    r2(["RNode"]) <-->|USB| relay["Reticulum transport<br/>+ packet tracer"]
-    relay <-->|"loopback only"| i2pd["i2pd"]
-  end
-
-  r1 <-. "LoRa 915 MHz" .-> r2
-  r3 <-. "LoRa 915 MHz" .-> r2
-  i2pd ==>|"I2P · outbound connection"| net(("Public<br/>Reticulum<br/>backbone"))
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
+    <img src="assets/architecture-light.svg" width="100%" alt="Architecture: an iPhone (Ratspeak, over Bluetooth) and a laptop (Sideband, over USB) each drive an RNode radio. Both reach the Raspberry Pi relay's RNode over 915 MHz LoRa. On the Pi, the RNode feeds the Reticulum transport node and packet tracer, which talks over loopback only to the i2pd router. i2pd makes an outbound-only I2P tunnel to the public Reticulum backbone. Messages are end-to-end encrypted, so the relay and network carry ciphertext only.">
+  </picture>
+</p>
 
 ## How it works
 
