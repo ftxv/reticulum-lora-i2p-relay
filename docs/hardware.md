@@ -11,6 +11,16 @@
 
 Re-used: iPhone 15, a Linux laptop, and a USB power bank for the relay.
 
+## Build photos
+
+![A Heltec WiFi LoRa 32 V3, zip-tied and powered over USB-C from a power bank, next to a Raspberry Pi 3 in a clear case. The Pi's Heltec V3 shows LORA MODE 0 on its OLED, with an SMA antenna through the lid and a red power LED on.](images/assembled-build.jpg)
+
+*Assembled build: a Heltec V3 running from a USB power bank, next to the Raspberry Pi 3 relay in a clear case. The relay's V3 shows "LORA MODE 0".*
+
+![An unboxed Raspberry Pi 3 on its official box, a screw and standoff assortment kit, and a static-shielding bag.](images/components.jpg)
+
+*Parts before assembly: the Raspberry Pi 3, a screw and standoff kit, and a static-shielding bag.*
+
 ## Power: lessons learned
 
 The Pi 3 A+ wants 5.1 V at 2.5 A. With a thin 1 m micro-USB cable from a 5 V / 2.4 A power bank, the Pi **reboot-looped**: the kernel logged `Undervoltage detected!` about 17 s into every boot, as Wi-Fi started, and the board reset. A shorter, thicker cable took it from constant under-voltage to zero under-voltage readings with the radio attached. The official Raspberry Pi 12.5 W micro-USB supply is the reliable choice for 24/7 operation.

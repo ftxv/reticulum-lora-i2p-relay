@@ -74,6 +74,16 @@ As of 2026-11-16. Commands and captured output for each test are in [docs/testin
 
 About $110 in parts ([hardware list](docs/hardware.md)).
 
+<p align="center">
+  <img src="docs/images/assembled-build.jpg" width="100%" alt="A Heltec WiFi LoRa 32 V3, zip-tied and powered over USB-C from a power bank, next to a Raspberry Pi 3 in a clear case. The Pi's Heltec V3 shows LORA MODE 0 on its OLED, with an SMA antenna through the lid and a red power LED on.">
+</p>
+<p align="center"><em>Assembled build: a Heltec V3 running from a USB power bank, next to the Raspberry Pi 3 relay in a clear case. The relay's V3 shows "LORA MODE 0".</em></p>
+
+<p align="center">
+  <img src="docs/images/components.jpg" width="70%" alt="An unboxed Raspberry Pi 3 on its official box, a screw and standoff assortment kit, and a static-shielding bag.">
+</p>
+<p align="center"><em>Parts before assembly: the Raspberry Pi 3, a screw and standoff kit, and a static-shielding bag.</em></p>
+
 1. Flash each V3: `pipx install rns` (`sudo apt install pipx` if needed), then `rnodeconf --autoinstall` (Heltec LoRa32 v3, 915 MHz).
 2. On the Pi (Raspberry Pi OS 13), plug in a V3 and run:
    ```bash
